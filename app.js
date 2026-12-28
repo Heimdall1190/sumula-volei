@@ -1,7 +1,7 @@
 (function () {
   const CHAVE = 'sumula-volei-v1';
   const $ = id => document.getElementById(id);
-  const VERSAO = 3;
+  const VERSAO = 4;
   const hoje = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const atletaVazio = () => ({ num: '', nome: '', capitao: false, libero: false });
   const equipeVazia = nome => ({ nome, tecnico: '', auxiliar: '', atletas: Array.from({ length: 6 }, atletaVazio) });
@@ -93,7 +93,9 @@
       `<fieldset class="eq${t}"><legend>${esc(nomeEq(t))}</legend><div class="quadra">${[4, 3, 2, 5, 6, 1].map(p => `<button class="vaga${alvo[t] === p - 1 ? ' alvo' : ''}" data-eq="${t}" data-vaga="${p - 1}"><small>P${p}</small>${esc(dados.escalacao[t][p - 1] || '–')}</button>`).join('')}</div>
        <div class="banco">${aptos(t).filter(a => !dados.escalacao[t].includes(a.num)).map(a => `<button data-eq="${t}" data-num="${esc(a.num)}"><b>${esc(a.num)}</b> ${esc(a.nome)}${a.capitao ? ' (C)' : ''}</button>`).join('')}</div></fieldset>`).join('') +
       (anterior ? `<button class="principal" id="repetir">Repetir formação do set anterior</button>` : '') +
-      `<p>Quem saca primeiro?</p><div class="linha">${['A', 'B'].map(t => `<button class="iniciar principal" data-saque="${t}">${esc(nomeEq(t))}</button>`).join('')}</div><p id="erro" role="alert"></p>` + ['A', 'B'].filter(t => e.n > 1 && aptos(t).length < 6).map(t => `<button class="mais" data-incompleta="${t}">${esc(nomeEq(t))} incompleta: encerrar a partida</button>`).join('') + `<button class="mais" id="voltar">Editar equipes e dados</button>`;
+      (e.saqueObrigatorio
+        ? `<p>Saque inicial: <b>${esc(nomeEq(e.saqueObrigatorio))}</b>, porque a outra equipe começou sacando no 1º set.</p><button class="iniciar principal" data-saque="${e.saqueObrigatorio}">Iniciar o ${e.n}º set</button>`
+        : `<p>Quem saca primeiro, conforme o sorteio?</p><div class="linha">${['A', 'B'].map(t => `<button class="iniciar principal" data-saque="${t}">${esc(nomeEq(t))}</button>`).join('')}</div>`) + `<p id="erro" role="alert"></p>` + ['A', 'B'].filter(t => e.n > 1 && aptos(t).length < 6).map(t => `<button class="mais" data-incompleta="${t}">${esc(nomeEq(t))} incompleta: encerrar a partida</button>`).join('') + `<button class="mais" id="voltar">Editar equipes e dados</button>`;
     $('preparo').querySelectorAll('[data-incompleta]').forEach(b => b.onclick = () => perguntar(`Encerrar a partida porque ${nomeEq(b.dataset.incompleta)} não tem seis atletas aptos?`, () => registrar({ tipo: 'INCOMPLETA', equipe: b.dataset.incompleta })));
     const refazer = () => { salvar(); desenhar(); };
     $('preparo').querySelectorAll('[data-vaga]').forEach(b => b.onclick = () => { const t = b.dataset.eq, i = +b.dataset.vaga; dados.escalacao[t][i] = ''; alvo[t] = i; refazer(); });
@@ -128,14 +130,26 @@
   const lista = itens => `<div class="lista">${itens.map(([v, r]) => `<button data-v="${esc(v)}">${esc(r)}</button>`).join('')}</div>`;
   const aoEscolher = fn => el => el.querySelectorAll('[data-v]').forEach(b => b.onclick = () => fn(b.dataset.v));
 
-  function telaSubstituicao(t, sai) {
+  // A excepcional só é oferecida por lesão/doença ("lesao") ou por sanção, nunca como troca comum.
+  function telaSubstituicao(t, sai, lesao) {
     const e = Motor.estado(dados.eventos), s = e.set;
-    if (!sai) return painel(`Substituição · ${nomeEq(t)} · quem sai?`, lista(s.formacao[t].map((n, i) => [n, `P${i + 1} · ${nomePessoa(t, n)}`])), aoEscolher(n => telaSubstituicao(t, n)));
+    if (!sai) {
+      const itens = s.formacao[t].map((n, i) => {
+        const motivo = lesao ? '' : Motor.impedimento(e, t, n, numeros(t));
+        return `<button data-v="${esc(n)}" ${motivo ? 'disabled' : ''}>${esc(`P${i + 1} · ${nomePessoa(t, n)}`)}${motivo ? `<br><small>${esc(motivo)}</small>` : ''}</button>`;
+      }).join('');
+      return painel(lesao ? `Lesão ou doença · ${nomeEq(t)} · quem sai?` : `Substituição · ${nomeEq(t)} · quem sai?`,
+        `<div class="lista">${itens}</div>` + (lesao ? '' : '<button class="mais" data-lesao>Atleta com lesão ou doença</button>'),
+        el => {
+          aoEscolher(n => telaSubstituicao(t, n, lesao))(el);
+          if (!lesao) el.querySelector('[data-lesao]').onclick = () => telaSubstituicao(t, null, true);
+        });
+    }
     const { regulares, excepcionais } = Motor.opcoes(e, t, sai, numeros(t));
     const obrigatoria = s.pendentes.some(p => p.equipe === t && p.num === sai);
     const fazer = (entra, excepcional) => { fecharPainel(); registrar({ tipo: 'SUBSTITUICAO', equipe: t, sai, entra, excepcional }); };
     if (regulares.length) return painel(`Sai ${nomePessoa(t, sai)} · quem entra?`, lista(regulares.map(n => [n, nomePessoa(t, n)])), aoEscolher(n => fazer(n, false)));
-    if (excepcionais.length) return painel(`Substituição excepcional · sai ${nomePessoa(t, sai)}`,
+    if (excepcionais.length && (lesao || obrigatoria)) return painel(`Substituição excepcional · sai ${nomePessoa(t, sai)}`,
       `<p class="dica">Não há substituição regular possível. ${obrigatoria ? 'Por causa da sanção, a excepcional é permitida.' : 'A excepcional só vale para lesão ou doença.'} Quem sai não volta mais nesta partida.</p>` + lista(excepcionais.map(n => [n, nomePessoa(t, n)])), aoEscolher(n => fazer(n, true)));
     painel(`Sai ${nomePessoa(t, sai)}`, `<p class="dica">Não há atleta disponível para entrar.</p>` + (obrigatoria ? lista([['x', `Declarar ${nomeEq(t)} incompleta (perde o set)`]]) : ''),
       aoEscolher(() => { fecharPainel(); registrar({ tipo: 'INCOMPLETA', equipe: t }); }));

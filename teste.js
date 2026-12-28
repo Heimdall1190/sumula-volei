@@ -54,3 +54,17 @@ assert(!M.opcoes(e, 'A', '7', el).regulares.length);                           /
 e = M.estado([...exp, { tipo: 'INCOMPLETA', equipe: 'A' }]);
 assert(e.fimPendente && e.set.pontos.B === 25);
 console.log('Etapa 3: todos os testes passaram');
+
+// Versão 4
+e = M.estado([ini('A'), sub('1', '7')]);
+assert.strictEqual(M.impedimento(e, 'A', '7', el), '');                         // reserva pode devolver a vaga ao titular
+assert.throws(() => M.estado([ini('A'), sub('1', '7'), sub('7', '8')]));       // só o titular volta no lugar dele
+e = M.estado([ini('A'), sub('1', '7'), sub('7', '1')]);
+assert.strictEqual(M.impedimento(e, 'A', '1', el), 'já saiu e voltou neste set');
+assert.throws(() => M.estado([ini('A'), sub('1', '7'), sub('7', '1'), sub('1', '8')]));
+assert.strictEqual(M.impedimento(M.estado(seis), 'A', '4', [...el, '10']), 'limite de 6 substituições atingido');
+assert.strictEqual(M.estado([]).saqueObrigatorio, null);                       // 1º set: sorteio
+assert.strictEqual(M.estado(set('B')).saqueObrigatorio, 'B');                  // A começou o 1º set
+assert.strictEqual(M.estado([ini('B'), ...p('B', 25), { tipo: 'FIM_SET' }]).saqueObrigatorio, 'A');
+assert.strictEqual(M.estado([...set('A'), ...set('B')]).saqueObrigatorio, null); // 3º set: novo sorteio
+console.log('Versão 4: todos os testes passaram');

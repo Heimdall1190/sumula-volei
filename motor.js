@@ -30,6 +30,18 @@
     return { regulares, excepcionais: regulares.length ? [] : fora };
   }
 
+  // Por que "sai" não pode ser trocado por substituição regular ('' = pode).
+  function impedimento(e, t, sai, elenco) {
+    const s = e.set;
+    if (opcoes(e, t, sai, elenco).regulares.length) return '';
+    if (s.nSubs[t] >= s.limite) return `limite de ${s.limite} substituições atingido`;
+    if (s.pares[t].some(x => x.titular === sai)) return 'já saiu e voltou neste set';
+    const p = s.pares[t].find(x => x.reserva === sai && !x.voltou);
+    if (p) return `só troca com o ${p.titular}, que não pode voltar`;
+    if (!s.titulares[t].includes(sai)) return 'entrou por substituição excepcional';
+    return 'sem reserva disponível';
+  }
+
   function ponto(s, equipe, hora, motivo) {
     const rodou = s.saque !== equipe;
     if (rodou) s.formacao[equipe] = rodar(s.formacao[equipe]);
@@ -47,6 +59,7 @@
       const linha = extra => s.linhas.push(Object.assign({ hora: ev.hora, equipe: t, A: s.pontos.A, B: s.pontos.B }, extra));
       if (ev.tipo === 'INICIO_SET') {
         e.inicio = e.inicio || ev.hora;
+        if (e.n === 1) e.primeiroSaque = ev.saque;
         e.set = { n: e.n, inicio: ev.hora, limite: ev.limite || 6, pontos: { A: 0, B: 0 }, saque: ev.saque, formacao: { A: ev.A.slice(), B: ev.B.slice() },
           titulares: { A: ev.A.slice(), B: ev.B.slice() }, pares: par(), nSubs: { A: 0, B: 0 }, tempos: { A: 0, B: 0 }, expulsos: par(), pendentes: [], trocaFeita: false, linhas: [] };
       } else if (ev.tipo === 'PONTO') {
@@ -106,11 +119,14 @@
       }
     }
     const s = e.set;
+    // 2º set: saca quem não começou o 1º. No 1º e no 3º a escolha vem do sorteio.
+    // Não gera erro aqui para que partidas gravadas em versões antigas continuem abrindo.
+    e.saqueObrigatorio = !s && e.n === 2 ? outro(e.primeiroSaque) : null;
     e.fimPendente = !!s && fimDeSet(s.pontos.A, s.pontos.B, s.n);
     e.trocaPendente = !!s && s.n === 3 && !s.trocaFeita && !e.fimPendente && Math.max(s.pontos.A, s.pontos.B) >= 8;
     return e;
   }
 
-  g.Motor = { estado, rodar, fimDeSet, outro, sancao, opcoes };
+  g.Motor = { estado, rodar, fimDeSet, outro, sancao, opcoes, impedimento };
   if (typeof module !== 'undefined') module.exports = g.Motor;
 })(typeof window !== 'undefined' ? window : globalThis);
