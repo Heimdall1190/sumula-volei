@@ -43,11 +43,11 @@
   }
 
   function ponto(s, equipe, hora, motivo) {
-    const rodou = s.saque !== equipe;
+    const rodou = s.saque !== equipe, sacouEquipe = s.saque, sacou = s.formacao[s.saque][0];
     if (rodou) s.formacao[equipe] = rodar(s.formacao[equipe]);
     s.saque = equipe;
     s.pontos[equipe]++;
-    s.linhas.push({ tipo: 'PONTO', hora, equipe, A: s.pontos.A, B: s.pontos.B, rodou, sacador: s.formacao[equipe][0], motivo });
+    s.linhas.push({ tipo: 'PONTO', hora, equipe, A: s.pontos.A, B: s.pontos.B, rodou, sacador: s.formacao[equipe][0], sacou, sacouEquipe, motivo });
   }
 
   function estado(eventos) {
@@ -60,7 +60,7 @@
       if (ev.tipo === 'INICIO_SET') {
         e.inicio = e.inicio || ev.hora;
         if (e.n === 1) e.primeiroSaque = ev.saque;
-        e.set = { n: e.n, inicio: ev.hora, limite: ev.limite || 6, pontos: { A: 0, B: 0 }, saque: ev.saque, formacao: { A: ev.A.slice(), B: ev.B.slice() },
+        e.set = { n: e.n, inicio: ev.hora, limite: ev.limite || 6, pontos: { A: 0, B: 0 }, saque: ev.saque, saqueInicial: ev.saque, formacao: { A: ev.A.slice(), B: ev.B.slice() },
           titulares: { A: ev.A.slice(), B: ev.B.slice() }, pares: par(), nSubs: { A: 0, B: 0 }, tempos: { A: 0, B: 0 }, expulsos: par(), pendentes: [], trocaFeita: false, linhas: [] };
       } else if (ev.tipo === 'PONTO') {
         emAndamento();
@@ -105,14 +105,15 @@
           s.pontos[v] = Math.max(s.pontos[v], minimo(s.n), s.pontos[t] + 2);
           s.pendentes = [];
           linha({ tipo: 'INCOMPLETA' });
-        } else { e.sets[v] = 2; e.vencedor = v; e.fim = ev.hora; }
+        } else { e.sets[v] = 2; e.vencedor = v; e.fim = ev.hora; e.incompleta = t; }
       } else if (ev.tipo === 'TROCA_LADO') {
         s.trocaFeita = true;
+        linha({ tipo: 'TROCA_LADO' });
       } else if (ev.tipo === 'FIM_SET') {
         exigir(s && fimDeSet(s.pontos.A, s.pontos.B, s.n), 'Set ainda não pode ser encerrado.');
         const v = s.pontos.A > s.pontos.B ? 'A' : 'B';
         e.sets[v]++;
-        e.historico.push({ n: s.n, inicio: s.inicio, fim: ev.hora, A: s.pontos.A, B: s.pontos.B, vencedor: v, titulares: s.titulares, linhas: s.linhas });
+        e.historico.push({ n: s.n, inicio: s.inicio, fim: ev.hora, A: s.pontos.A, B: s.pontos.B, vencedor: v, titulares: s.titulares, linhas: s.linhas, nSubs: s.nSubs, tempos: s.tempos, limite: s.limite, saqueInicial: s.saqueInicial });
         e.set = null;
         e.n++;
         if (e.sets[v] === 2) { e.vencedor = v; e.fim = ev.hora; }

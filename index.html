@@ -56,6 +56,8 @@ li small{color:#aeb9c4}
 #painel{position:fixed;inset:0;background:#000b;overflow:auto;padding:calc(16px + env(safe-area-inset-top)) 12px 16px}
 #painelCorpo{background:#151d26;border-radius:12px;padding:14px;max-width:420px;margin:0 auto}
 .lista{display:grid;gap:8px;margin-top:8px}.lista button{text-align:left}
+#pdf{grid-column:1/-1;background:#2e7d4f}
+textarea{font:inherit;width:100%;padding:10px;border-radius:8px;border:1px solid #566;background:#1d2732;color:#fff}
 </style>
 </head>
 <body>
@@ -77,6 +79,7 @@ li small{color:#aeb9c4}
   <div class="barra">
     <button id="desfazer">↶ Desfazer</button>
     <button id="inverter">⇄ Inverter lados</button>
+    <button id="pdf">PDF da súmula</button>
     <button id="copia">Exportar cópia</button>
     <button id="nova">Nova partida</button>
   </div>
@@ -86,6 +89,7 @@ li small{color:#aeb9c4}
 <div id="painel" hidden><div id="painelCorpo"></div></div>
 <div id="modal" hidden><div><p id="modalTexto"></p><p class="linha"><button id="modalNao">Cancelar</button><button id="modalSim">Confirmar</button></p></div></div>
 <script src="motor.js"></script>
+<script src="pdf.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

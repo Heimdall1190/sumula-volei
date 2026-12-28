@@ -1,11 +1,11 @@
 (function () {
   const CHAVE = 'sumula-volei-v1';
   const $ = id => document.getElementById(id);
-  const VERSAO = 4;
+  const VERSAO = 5;
   const hoje = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const atletaVazio = () => ({ num: '', nome: '', capitao: false, libero: false });
   const equipeVazia = nome => ({ nome, tecnico: '', auxiliar: '', atletas: Array.from({ length: 6 }, atletaVazio) });
-  const novo = () => ({ info: { competicao: '', ginasio: '', data: hoje(), horario: '', naipe: '', limiteSubs: '6', arbitro1: '', arbitro2: '', apontador: '' },
+  const novo = () => ({ info: { competicao: '', ginasio: '', data: hoje(), horario: '', naipe: '', limiteSubs: '6', arbitro1: '', arbitro2: '', apontador: '', observacoes: '' },
     equipes: { A: equipeVazia('Equipe A'), B: equipeVazia('Equipe B') }, passo: 'dados', eventos: [], anulados: [], invertido: false, escalacao: { A: [], B: [] } });
   let dados = novo();
   try {
@@ -173,6 +173,7 @@
     if (l.tipo === 'SUBSTITUICAO') return `${eq}: ${l.excepcional ? 'substituição excepcional' : 'substituição'}, sai ${esc(l.sai)}, entra ${esc(l.entra)}`;
     if (l.tipo === 'TEMPO') return `${eq}: tempo de descanso`;
     if (l.tipo === 'SANCAO') return `${eq}: ${NIVEL[l.nivel]} (${CATEGORIA[l.categoria]}), ${esc(nomePessoa(l.equipe, l.pessoa))}`;
+    if (l.tipo === 'TROCA_LADO') return 'Troca de lado';
     if (l.tipo === 'INCOMPLETA') return `${eq}: equipe incompleta, set encerrado`;
     return `${eq}${l.motivo ? ' (penalidade)' : ''}${l.rodou ? ' (rodízio)' : ''}, saca ${esc(l.sacador)}`;
   }
@@ -239,6 +240,33 @@
     });
   };
   $('inverter').onclick = () => { dados.invertido = !dados.invertido; salvar(); desenhar(); };
+  function telaPDF() {
+    const e = Motor.estado(dados.eventos);
+    const criar = () => {
+      const bytes = SumulaPDF.gerar(dados, e, { nomeEq, nomePessoa, hora, dataBR, NIVEL, CATEGORIA });
+      const parte = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      return new File([bytes], `sumula-${parte(nomeEq('A')) || 'a'}-x-${parte(nomeEq('B')) || 'b'}-${dados.info.data || hoje()}.pdf`, { type: 'application/pdf' });
+    };
+    const baixar = arquivo => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(arquivo); a.download = arquivo.name; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    };
+    let podeEnviar = false;
+    try { podeEnviar = !!navigator.canShare && navigator.canShare({ files: [new File(['x'], 'x.pdf', { type: 'application/pdf' })] }); } catch (err) {}
+    painel('PDF da súmula', (e.vencedor ? '' : '<p class="dica">A partida ainda não terminou. O PDF sairá marcado como súmula parcial.</p>') +
+      `<label>Observações (opcional)<textarea id="obs" rows="4">${esc(dados.info.observacoes || '')}</textarea></label>` +
+      (podeEnviar ? '<button class="principal" id="pdfEnviar">Enviar ou salvar (WhatsApp, e-mail...)</button>' : '') +
+      `<button class="${podeEnviar ? 'mais' : 'principal'}" id="pdfBaixar">Baixar PDF</button>`, () => {
+      $('obs').oninput = () => { dados.info.observacoes = $('obs').value; salvar(); };
+      $('pdfBaixar').onclick = () => { baixar(criar()); fecharPainel(); };
+      if (podeEnviar) $('pdfEnviar').onclick = () => {
+        const arquivo = criar();
+        navigator.share({ files: [arquivo], title: 'Súmula de vôlei' }).then(fecharPainel).catch(err => { if (err.name !== 'AbortError') { baixar(arquivo); fecharPainel(); } });
+      };
+    });
+  }
+  $('pdf').onclick = telaPDF;
   $('copia').onclick = () => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(dados, null, 1)], { type: 'application/json' }));

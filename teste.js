@@ -68,3 +68,22 @@ assert.strictEqual(M.estado(set('B')).saqueObrigatorio, 'B');                  /
 assert.strictEqual(M.estado([ini('B'), ...p('B', 25), { tipo: 'FIM_SET' }]).saqueObrigatorio, 'A');
 assert.strictEqual(M.estado([...set('A'), ...set('B')]).saqueObrigatorio, null); // 3º set: novo sorteio
 console.log('Versão 4: todos os testes passaram');
+
+// Versão 5: PDF
+const P = require('./pdf.js');
+e = M.estado([ini('A'), ...p('A'), ...p('B'), ...p('B')]);
+assert.deepStrictEqual(e.set.linhas.map(l => l.sacou + l.sacouEquipe), ['1A', '1A', '12B']); // quem sacou cada rali
+assert(P.largura(P.cortar('Associação Atlética Muito Comprida', 20, 8), 8) <= 20);
+assert(P.quebrar('palavra '.repeat(30).trim(), 40, 8).every(l => P.largura(l, 8) <= 40));
+assert.strictEqual(P.codificar('Ação “ok” Ş 😀'), 'Ação \x93ok\x94 S ?');
+const aj = { nomeEq: x => 'Equipe (' + x + ')', nomePessoa: (x, n) => n + ' Fulano', hora: () => '10:00', dataBR: x => x, NIVEL: { ADVERTENCIA: 'advertência' }, CATEGORIA: { RETARDAMENTO: 'retardamento' } };
+const eqp = l => ({ tecnico: '', auxiliar: '', atletas: l.map(num => ({ num, nome: 'Fulano' })) });
+const pdf = ev => String.fromCharCode(...P.gerar({ info: {}, equipes: { A: eqp(A), B: eqp(B) } }, M.estado(ev), aj));
+for (const ev of [[], [ini('A'), san('EQUIPE', 'RETARDAMENTO'), ...p('A', 3)], [...set('A'), ...set('A')]]) {
+  const txt = pdf(ev), xref = Number(txt.match(/startxref\n(\d+)/)[1]);
+  assert.strictEqual(txt.slice(xref, xref + 4), 'xref');                       // estrutura do arquivo íntegra
+  [...txt.matchAll(/(\d{10}) 00000 n/g)].forEach((m, i) => assert(txt.slice(Number(m[1])).startsWith(`${i + 1} 0 obj`)));
+  assert(!/undefined|NaN/.test(txt));
+}
+assert(pdf([]).includes('NÃO INICIADA') && pdf([ini('A')]).includes('EM ANDAMENTO') && pdf([...set('A'), ...set('A')]).includes('Vencedor'));
+console.log('Versão 5: todos os testes passaram');
