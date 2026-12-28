@@ -124,7 +124,7 @@
       [['Data', info.data && aj.dataBR(info.data)], ['Horário previsto', info.horario]],
       [['Início da partida', aj.hora(e.inicio)], ['Término da partida', aj.hora(e.fim)]],
       [['1º árbitro', info.arbitro1], ['2º árbitro', info.arbitro2]],
-      [['Apontador', info.apontador], ['Substituições por set', String(sets.length ? sets[0].limite : info.limiteSubs || 6)]]
+      [['Apontador', info.apontador], ['Formato', `Melhor de ${sets.length ? e.melhorDe : info.melhorDe || 3} · ${sets.length ? sets[0].limite : info.limiteSubs || 6} subst. por set`]]
     ];
     campos.forEach(l => {
       l.forEach(([r, v], i) => {
@@ -201,7 +201,7 @@
       return `${quem}: equipe incompleta, set encerrado`;
     };
     sets.forEach(s => {
-      const titulo = `${s.n}º SET  ·  ${eq.A} ${s.A} × ${s.B} ${eq.B}`;
+      const titulo = `${s.n}º SET${s.decisivo ? ' (DECISIVO)' : ''}  ·  ${eq.A} ${s.A} × ${s.B} ${eq.B}`;
       pagina(titulo);
       d.texto(X, y + 2, cortar([`Início ${aj.hora(s.inicio)}`, s.aberto ? 'set em andamento' : `fim ${aj.hora(s.fim)}`, minutos(s), `saque inicial: ${s.saqueInicial} ${eq[s.saqueInicial]}`].filter(Boolean).join('  ·  '), W, 9), { t: 9 });
       y += 5;

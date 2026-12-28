@@ -87,3 +87,19 @@ for (const ev of [[], [ini('A'), san('EQUIPE', 'RETARDAMENTO'), ...p('A', 3)], [
 }
 assert(pdf([]).includes('NÃO INICIADA') && pdf([ini('A')]).includes('EM ANDAMENTO') && pdf([...set('A'), ...set('A')]).includes('Vencedor'));
 console.log('Versão 5: todos os testes passaram');
+// Versão 6: melhor de 5
+const ini5 = s => ({ ...ini(s), melhorDe: 5 });
+const s5 = (t, saque = 'A') => [ini5(saque), ...p(t, 25), { tipo: 'FIM_SET' }];
+assert.strictEqual(M.estado([...s5('A'), ...s5('A')]).vencedor, null);           // 2 x 0 ainda não termina
+assert.strictEqual(M.estado([...s5('A'), ...s5('A'), ...s5('A')]).vencedor, 'A');
+assert(!M.estado([...s5('A'), ...s5('B'), ini5('A'), ...p('A', 15)]).fimPendente); // 3º set vai até 25
+assert(!M.estado([...s5('A'), ...s5('B'), ini5('A'), ...p('A', 8)]).trocaPendente);
+const dois = [...s5('A'), ...s5('B'), ...s5('A'), ...s5('B')];
+assert(M.estado([...dois, ini5('B'), ...p('A', 8)]).trocaPendente);              // 5º set: troca aos 8, até 15
+e = M.estado([...dois, ini5('B'), ...p('A', 15), { tipo: 'FIM_SET' }]);
+assert(e.vencedor === 'A' && e.sets.A === 3 && e.sets.B === 2);
+assert.deepStrictEqual([0, 1, 2, 3, 4].map(n => M.estado(dois.slice(0, n * 27)).saqueObrigatorio), [null, 'B', 'A', 'B', null]);
+e = M.estado([...s5('A'), { tipo: 'INCOMPLETA', equipe: 'A' }]);
+assert(e.vencedor === 'B' && e.sets.B === 3);
+assert(pdf([...dois, ini5('B'), ...p('A', 15), { tipo: 'FIM_SET' }]).includes('Melhor de 5'));
+console.log('Versão 6: todos os testes passaram');

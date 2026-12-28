@@ -2,8 +2,8 @@
 (function (g) {
   const outro = t => (t === 'A' ? 'B' : 'A');
   const rodar = f => [f[1], f[2], f[3], f[4], f[5], f[0]]; // índice 0 = posição 1
-  const minimo = n => (n === 3 ? 15 : 25);
-  const fimDeSet = (a, b, n) => Math.max(a, b) >= minimo(n) && Math.abs(a - b) >= 2;
+  const minimo = decisivo => (decisivo ? 15 : 25);
+  const fimDeSet = (a, b, decisivo) => Math.max(a, b) >= minimo(decisivo) && Math.abs(a - b) >= 2;
   const par = () => ({ A: [], B: [] });
   const exigir = (ok, msg) => { if (!ok) throw new Error(msg); };
 
@@ -51,16 +51,17 @@
   }
 
   function estado(eventos) {
-    const e = { sets: { A: 0, B: 0 }, historico: [], set: null, n: 1, vencedor: null, inicio: null, fim: null,
+    const e = { sets: { A: 0, B: 0 }, historico: [], set: null, n: 1, melhorDe: 3, vencedor: null, inicio: null, fim: null,
       condutas: { A: {}, B: {} }, atrasos: { A: 0, B: 0 }, desqualificados: par(), removidos: par() };
     for (const ev of eventos) {
       const s = e.set, t = ev.equipe;
-      const emAndamento = () => exigir(s && !fimDeSet(s.pontos.A, s.pontos.B, s.n), 'Não há set em andamento.');
+      const emAndamento = () => exigir(s && !fimDeSet(s.pontos.A, s.pontos.B, s.decisivo), 'Não há set em andamento.');
       const linha = extra => s.linhas.push(Object.assign({ hora: ev.hora, equipe: t, A: s.pontos.A, B: s.pontos.B }, extra));
       if (ev.tipo === 'INICIO_SET') {
         e.inicio = e.inicio || ev.hora;
-        if (e.n === 1) e.primeiroSaque = ev.saque;
-        e.set = { n: e.n, inicio: ev.hora, limite: ev.limite || 6, pontos: { A: 0, B: 0 }, saque: ev.saque, saqueInicial: ev.saque, formacao: { A: ev.A.slice(), B: ev.B.slice() },
+        // O formato vale para a partida toda. Partidas gravadas em versões antigas são melhor de 3.
+        if (e.n === 1) { e.primeiroSaque = ev.saque; e.melhorDe = ev.melhorDe === 5 ? 5 : 3; }
+        e.set = { n: e.n, decisivo: e.n === e.melhorDe, inicio: ev.hora, limite: ev.limite || 6, pontos: { A: 0, B: 0 }, saque: ev.saque, saqueInicial: ev.saque, formacao: { A: ev.A.slice(), B: ev.B.slice() },
           titulares: { A: ev.A.slice(), B: ev.B.slice() }, pares: par(), nSubs: { A: 0, B: 0 }, tempos: { A: 0, B: 0 }, expulsos: par(), pendentes: [], trocaFeita: false, linhas: [] };
       } else if (ev.tipo === 'PONTO') {
         emAndamento();
@@ -102,29 +103,29 @@
       } else if (ev.tipo === 'INCOMPLETA') {
         const v = outro(t);
         if (s) {
-          s.pontos[v] = Math.max(s.pontos[v], minimo(s.n), s.pontos[t] + 2);
+          s.pontos[v] = Math.max(s.pontos[v], minimo(s.decisivo), s.pontos[t] + 2);
           s.pendentes = [];
           linha({ tipo: 'INCOMPLETA' });
-        } else { e.sets[v] = 2; e.vencedor = v; e.fim = ev.hora; e.incompleta = t; }
+        } else { e.sets[v] = (e.melhorDe + 1) / 2; e.vencedor = v; e.fim = ev.hora; e.incompleta = t; }
       } else if (ev.tipo === 'TROCA_LADO') {
         s.trocaFeita = true;
         linha({ tipo: 'TROCA_LADO' });
       } else if (ev.tipo === 'FIM_SET') {
-        exigir(s && fimDeSet(s.pontos.A, s.pontos.B, s.n), 'Set ainda não pode ser encerrado.');
+        exigir(s && fimDeSet(s.pontos.A, s.pontos.B, s.decisivo), 'Set ainda não pode ser encerrado.');
         const v = s.pontos.A > s.pontos.B ? 'A' : 'B';
         e.sets[v]++;
-        e.historico.push({ n: s.n, inicio: s.inicio, fim: ev.hora, A: s.pontos.A, B: s.pontos.B, vencedor: v, titulares: s.titulares, linhas: s.linhas, nSubs: s.nSubs, tempos: s.tempos, limite: s.limite, saqueInicial: s.saqueInicial });
+        e.historico.push({ n: s.n, decisivo: s.decisivo, inicio: s.inicio, fim: ev.hora, A: s.pontos.A, B: s.pontos.B, vencedor: v, titulares: s.titulares, linhas: s.linhas, nSubs: s.nSubs, tempos: s.tempos, limite: s.limite, saqueInicial: s.saqueInicial });
         e.set = null;
         e.n++;
-        if (e.sets[v] === 2) { e.vencedor = v; e.fim = ev.hora; }
+        if (e.sets[v] === (e.melhorDe + 1) / 2) { e.vencedor = v; e.fim = ev.hora; }
       }
     }
     const s = e.set;
-    // 2º set: saca quem não começou o 1º. No 1º e no 3º a escolha vem do sorteio.
+    // O saque inicial alterna a cada set. No 1º e no set decisivo a escolha vem do sorteio.
     // Não gera erro aqui para que partidas gravadas em versões antigas continuem abrindo.
-    e.saqueObrigatorio = !s && e.n === 2 ? outro(e.primeiroSaque) : null;
-    e.fimPendente = !!s && fimDeSet(s.pontos.A, s.pontos.B, s.n);
-    e.trocaPendente = !!s && s.n === 3 && !s.trocaFeita && !e.fimPendente && Math.max(s.pontos.A, s.pontos.B) >= 8;
+    e.saqueObrigatorio = !s && e.n > 1 && e.n < e.melhorDe ? (e.n % 2 ? e.primeiroSaque : outro(e.primeiroSaque)) : null;
+    e.fimPendente = !!s && fimDeSet(s.pontos.A, s.pontos.B, s.decisivo);
+    e.trocaPendente = !!s && s.decisivo && !s.trocaFeita && !e.fimPendente && Math.max(s.pontos.A, s.pontos.B) >= 8;
     return e;
   }
 
