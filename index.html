@@ -7,6 +7,7 @@
 <title>Súmula de Vôlei</title>
 <meta name="claude:search" content="Súmula de voleibol para o apontador no celular. Marca pontos, mostra o placar e o rodízio nas duas quadras e permite desfazer. Funciona como marcador de placar de vôlei.">
 <link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icone-192.png">
 <link rel="apple-touch-icon" href="icone-192.png">
 <style>
 *{box-sizing:border-box}
@@ -58,10 +59,13 @@ li small{color:#aeb9c4}
 .lista{display:grid;gap:8px;margin-top:8px}.lista button{text-align:left}
 #pdf{grid-column:1/-1;background:#2e7d4f}
 textarea{font:inherit;width:100%;padding:10px;border-radius:8px;border:1px solid #566;background:#1d2732;color:#fff}
+#logo{display:block;width:210px;height:auto;margin:4px auto 10px}
+#logo.mini{width:112px;margin:0 auto 4px}
 </style>
 </head>
 <body>
 <main>
+  <img id="logo" src="logo.png" width="648" height="186" alt="Ponto Arbitragem">
   <div id="cabecalho"></div>
   <div id="sets"></div>
   <p id="aviso" role="alert"></p>
@@ -89,6 +93,7 @@ textarea{font:inherit;width:100%;padding:10px;border-radius:8px;border:1px solid
 <div id="painel" hidden><div id="painelCorpo"></div></div>
 <div id="modal" hidden><div><p id="modalTexto"></p><p class="linha"><button id="modalNao">Cancelar</button><button id="modalSim">Confirmar</button></p></div></div>
 <script src="motor.js"></script>
+<script src="logo.js"></script>
 <script src="pdf.js"></script>
 <script src="app.js"></script>
 </body>

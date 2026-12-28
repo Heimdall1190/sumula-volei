@@ -78,7 +78,7 @@ assert(P.quebrar('palavra '.repeat(30).trim(), 40, 8).every(l => P.largura(l, 8)
 assert.strictEqual(P.codificar('Ação “ok” Ş 😀'), 'Ação \x93ok\x94 S ?');
 const aj = { nomeEq: x => 'Equipe (' + x + ')', nomePessoa: (x, n) => n + ' Fulano', hora: () => '10:00', dataBR: x => x, NIVEL: { ADVERTENCIA: 'advertência' }, CATEGORIA: { RETARDAMENTO: 'retardamento' } };
 const eqp = l => ({ tecnico: '', auxiliar: '', atletas: l.map(num => ({ num, nome: 'Fulano' })) });
-const pdf = ev => String.fromCharCode(...P.gerar({ info: {}, equipes: { A: eqp(A), B: eqp(B) } }, M.estado(ev), aj));
+const pdf = ev => Array.from(P.gerar({ info: {}, equipes: { A: eqp(A), B: eqp(B) } }, M.estado(ev), aj), c => String.fromCharCode(c)).join('');
 for (const ev of [[], [ini('A'), san('EQUIPE', 'RETARDAMENTO'), ...p('A', 3)], [...set('A'), ...set('A')]]) {
   const txt = pdf(ev), xref = Number(txt.match(/startxref\n(\d+)/)[1]);
   assert.strictEqual(txt.slice(xref, xref + 4), 'xref');                       // estrutura do arquivo íntegra
@@ -103,3 +103,10 @@ e = M.estado([...s5('A'), { tipo: 'INCOMPLETA', equipe: 'A' }]);
 assert(e.vencedor === 'B' && e.sets.B === 3);
 assert(pdf([...dois, ini5('B'), ...p('A', 15), { tipo: 'FIM_SET' }]).includes('Melhor de 5'));
 console.log('Versão 6: todos os testes passaram');
+// Versão 7: logo no PDF
+require('./logo.js');
+const comLogo = pdf([ini('A'), ...p('A', 3)]), xl = Number(comLogo.match(/startxref\n(\d+)/)[1]);
+assert(comLogo.includes('/Logo Do') && comLogo.includes('/DCTDecode'));
+assert.strictEqual(comLogo.slice(xl, xl + 4), 'xref');
+[...comLogo.slice(xl).matchAll(/(\d{10}) 00000 n/g)].forEach((m, i) => assert(comLogo.slice(Number(m[1])).startsWith(`${i + 1} 0 obj`)));
+console.log('Versão 7: todos os testes passaram');

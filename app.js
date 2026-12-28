@@ -1,7 +1,7 @@
 (function () {
   const CHAVE = 'sumula-volei-v1';
   const $ = id => document.getElementById(id);
-  const VERSAO = 6;
+  const VERSAO = 7;
   const hoje = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const atletaVazio = () => ({ num: '', nome: '', capitao: false, libero: false });
   const equipeVazia = nome => ({ nome, tecnico: '', auxiliar: '', atletas: Array.from({ length: 6 }, atletaVazio) });
@@ -192,6 +192,7 @@
     const ordem = dados.invertido ? ['B', 'A'] : ['A', 'B'];
     $('sets').textContent = `Sets  ${nomeEq(ordem[0])} ${e.sets[ordem[0]]} × ${e.sets[ordem[1]]} ${nomeEq(ordem[1])}`;
     $('cabecalho').innerHTML = cabecalho(e);
+    $('logo').classList.toggle('mini', !!s); // durante o jogo sobra mais espaço para o placar
     $('preparo').hidden = !!s || !!e.vencedor;
     $('jogo').hidden = !s;
     $('final').hidden = !e.vencedor;

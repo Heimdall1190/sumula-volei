@@ -45,7 +45,7 @@
     return linhas;
   }
 
-  function Documento(titulo) {
+  function Documento(titulo, logo) {
     const K = 72 / 25.4, ALT = 297, paginas = [];
     let ops;
     const n = v => (v * K).toFixed(2);
@@ -65,6 +65,7 @@
         if (o.fundo) ops.push(`${cor(o.fundo)} rg ${n(x)} ${n(ALT - y - h)} ${n(w)} ${n(h)} re f`);
         if (o.borda) ops.push(`${cor(o.borda)} RG ${n(0.2)} w ${n(x)} ${n(ALT - y - h)} ${n(w)} ${n(h)} re S`);
       },
+      logo(x, y, h) { ops.push(`q ${n(h * logo.w / logo.h)} 0 0 ${n(h)} ${n(x)} ${n(ALT - y - h)} cm /Logo Do Q`); },
       bytes() {
         const obj = ['<< /Type /Catalog /Pages 2 0 R >>',
           `<< /Type /Pages /Count ${paginas.length} /Kids [${paginas.map((_, i) => `${6 + i * 2} 0 R`).join(' ')}] >>`,
@@ -73,9 +74,13 @@
           `<< /Title ${texto(titulo)} >>`];
         paginas.forEach((p, i) => {
           const c = p.join('\n');
-          obj.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${7 + i * 2} 0 R >>`);
+          obj.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>${logo ? ` /XObject << /Logo ${6 + paginas.length * 2} 0 R >>` : ''} >> /Contents ${7 + i * 2} 0 R >>`);
           obj.push(`<< /Length ${c.length} >>\nstream\n${c}\nendstream`);
         });
+        if (logo) {
+          const j = atob(logo.jpeg);
+          obj.push(`<< /Type /XObject /Subtype /Image /Width ${logo.w} /Height ${logo.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${j.length} >>\nstream\n${j}\nendstream`);
+        }
         let s = '%PDF-1.4\n%\xE2\xE3\xCF\xD3\n';
         const pos = obj.map((o, i) => { const p = s.length; s += `${i + 1} 0 obj\n${o}\nendobj\n`; return p; });
         const xref = s.length;
@@ -97,7 +102,8 @@
     const eq = { A: aj.nomeEq('A'), B: aj.nomeEq('B') };
     const sets = e.historico.concat(e.set ? [Object.assign({}, e.set, { A: e.set.pontos.A, B: e.set.pontos.B, aberto: true })] : []);
     const minutos = s => s.fim ? Math.round((new Date(s.fim) - new Date(s.inicio)) / 60000) + ' min' : '';
-    const d = Documento(`Súmula: ${eq.A} x ${eq.B}`);
+    const logo = g.SumulaLogo;
+    const d = Documento(`Súmula: ${eq.A} x ${eq.B}`, logo);
     let y;
 
     const faixa = titulo => {
@@ -115,10 +121,11 @@
 
     /* Capa */
     y = 12;
-    d.ret(X, y, W, 16, { fundo: ESCURO });
-    d.texto(105, y + 7, 'SÚMULA DE VOLEIBOL', { t: 15, n: true, al: 'c', cor: [255, 255, 255] });
-    d.texto(105, y + 12.8, cortar(info.competicao || 'Competição não informada', W - 10, 10), { t: 10, al: 'c', cor: [255, 255, 255] });
-    y += 19;
+    d.ret(X, y, W, 22, { fundo: ESCURO });
+    if (logo) d.logo(X + 4, y + 3.5, 15);
+    d.texto(X + W - 5, y + 10, 'SÚMULA DE VOLEIBOL', { t: 15, n: true, al: 'd', cor: [255, 255, 255] });
+    d.texto(X + W - 5, y + 16, cortar(info.competicao || 'Competição não informada', 115, 10), { t: 10, al: 'd', cor: [255, 255, 255] });
+    y += 25;
     const campos = [
       [['Ginásio', info.ginasio], ['Naipe', info.naipe]],
       [['Data', info.data && aj.dataBR(info.data)], ['Horário previsto', info.horario]],

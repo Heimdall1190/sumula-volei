@@ -1,2 +1,2 @@
-{"name":"Súmula de Vôlei","short_name":"Súmula","start_url":"./","display":"standalone","background_color":"#10161d","theme_color":"#10161d",
-"icons":[{"src":"icone-192.png","sizes":"192x192","type":"image/png"},{"src":"icone-512.png","sizes":"512x512","type":"image/png"}]}
+{"name":"Súmula de Vôlei","short_name":"Súmula","start_url":"./","display":"standalone","background_color":"#092c32","theme_color":"#10161d",
+"icons":[{"src":"icone-192.png","sizes":"192x192","type":"image/png"},{"src":"icone-512.png","sizes":"512x512","type":"image/png"},{"src":"icone-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}]}
