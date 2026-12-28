@@ -6,10 +6,11 @@
   const fimDeSet = (a, b, n) => Math.max(a, b) >= minimo(n) && Math.abs(a - b) >= 2;
 
   function estado(eventos) {
-    const e = { sets: { A: 0, B: 0 }, historico: [], set: null, n: 1, vencedor: null };
+    const e = { sets: { A: 0, B: 0 }, historico: [], set: null, n: 1, vencedor: null, inicio: null, fim: null };
     for (const ev of eventos) {
       if (ev.tipo === 'INICIO_SET') {
-        e.set = { n: e.n, pontos: { A: 0, B: 0 }, saque: ev.saque, formacao: { A: ev.A.slice(), B: ev.B.slice() }, trocaFeita: false, linhas: [] };
+        e.inicio = e.inicio || ev.hora;
+        e.set = { n: e.n, inicio: ev.hora, pontos: { A: 0, B: 0 }, saque: ev.saque, formacao: { A: ev.A.slice(), B: ev.B.slice() }, trocaFeita: false, linhas: [] };
       } else if (ev.tipo === 'PONTO') {
         const s = e.set;
         if (!s || fimDeSet(s.pontos.A, s.pontos.B, s.n)) throw new Error('Ponto fora de um set em andamento.');
@@ -25,10 +26,10 @@
         if (!s || !fimDeSet(s.pontos.A, s.pontos.B, s.n)) throw new Error('Set ainda não pode ser encerrado.');
         const v = s.pontos.A > s.pontos.B ? 'A' : 'B';
         e.sets[v]++;
-        e.historico.push({ n: s.n, A: s.pontos.A, B: s.pontos.B, vencedor: v });
+        e.historico.push({ n: s.n, inicio: s.inicio, fim: ev.hora, A: s.pontos.A, B: s.pontos.B, vencedor: v });
         e.set = null;
         e.n++;
-        if (e.sets[v] === 2) e.vencedor = v;
+        if (e.sets[v] === 2) { e.vencedor = v; e.fim = ev.hora; }
       }
     }
     const s = e.set;

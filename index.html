@@ -35,19 +35,37 @@ ol{padding:0;list-style:none}li{padding:6px 4px;border-bottom:1px solid #263039}
 #erro,#aviso{color:#ffb4a8;text-align:center}
 #modal{position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;padding:20px}
 #modal div{background:#1d2732;border-radius:12px;padding:20px;max-width:320px;width:100%}
+#cabecalho,.dica{font-size:13px;color:#aeb9c4;text-align:center;margin:4px 0}
+.form{display:grid;gap:8px}.form label{text-align:left}
+select{font:inherit;width:100%;padding:10px;border-radius:8px;border:1px solid #566;background:#1d2732;color:#fff}
+fieldset{min-width:0}
+.principal{width:100%;background:#2e7d4f;margin-top:10px}.mais{width:100%;margin-top:8px}
+.atleta{display:grid;grid-template-columns:54px minmax(0,1fr) 34px 34px 40px;gap:6px;margin-top:6px;align-items:center}
+.atleta.cab{font-size:12px;color:#aeb9c4;text-align:center;margin-top:12px}
+.atleta input[type=checkbox]{width:24px;height:24px;justify-self:center}
+.atleta button{padding:8px}
+.vaga{background:#1d2732;font-size:22px;padding:8px 0;border:2px solid transparent}.vaga.alvo{border-color:var(--c)}
+.vaga small{display:block;font-size:11px;color:#aeb9c4}
+.banco{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.banco button{padding:10px 12px}
+.pos span{display:block;font-size:11px;min-height:14px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding:0 3px}
+.quadra>*{min-width:0}
+li small{color:#aeb9c4}
 </style>
 </head>
 <body>
 <main>
+  <div id="cabecalho"></div>
   <div id="sets"></div>
   <p id="aviso" role="alert"></p>
   <section id="preparo"></section>
   <section id="jogo">
+    <p id="inicioSet" class="dica"></p>
     <div id="placar"></div>
     <button id="acao" hidden></button>
     <div id="quadras"></div>
   </section>
   <section id="final"></section>
+  <div id="anteriores"></div>
   <div class="barra">
     <button id="desfazer">↶ Desfazer</button>
     <button id="inverter">⇄ Inverter lados</button>
@@ -55,6 +73,7 @@ ol{padding:0;list-style:none}li{padding:6px 4px;border-bottom:1px solid #263039}
     <button id="nova">Nova partida</button>
   </div>
   <ol id="linhas"></ol>
+  <p id="versao" class="dica"></p>
 </main>
 <div id="modal" hidden><div><p id="modalTexto"></p><p class="linha"><button id="modalNao">Cancelar</button><button id="modalSim">Confirmar</button></p></div></div>
 <script src="motor.js"></script>

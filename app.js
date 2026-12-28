@@ -1,9 +1,20 @@
 (function () {
   const CHAVE = 'sumula-volei-v1';
   const $ = id => document.getElementById(id);
-  const novo = () => ({ nomes: { A: 'Equipe A', B: 'Equipe B' }, eventos: [], anulados: [], invertido: false, escalacao: { A: [], B: [] } });
+  const VERSAO = 2;
+  const hoje = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const atletaVazio = () => ({ num: '', nome: '', capitao: false, libero: false });
+  const equipeVazia = nome => ({ nome, tecnico: '', auxiliar: '', atletas: Array.from({ length: 6 }, atletaVazio) });
+  const novo = () => ({ info: { competicao: '', ginasio: '', data: hoje(), horario: '', naipe: '', arbitro1: '', arbitro2: '', apontador: '' },
+    equipes: { A: equipeVazia('Equipe A'), B: equipeVazia('Equipe B') }, passo: 'dados', eventos: [], anulados: [], invertido: false, escalacao: { A: [], B: [] } });
   let dados = novo();
-  try { dados = Object.assign(novo(), JSON.parse(localStorage.getItem(CHAVE)) || {}); } catch (e) {}
+  try {
+    const antigo = JSON.parse(localStorage.getItem(CHAVE));
+    if (antigo) {
+      dados = Object.assign(novo(), antigo);
+      if (antigo.nomes && !antigo.equipes) for (const t of ['A', 'B']) dados.equipes[t].nome = antigo.nomes[t];
+    }
+  } catch (e) {}
   const salvar = () => { try { localStorage.setItem(CHAVE, JSON.stringify(dados)); } catch (e) { $('aviso').textContent = 'Atenção: este aparelho não está salvando a partida.'; } };
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const registrar = ev => { dados.eventos.push(Object.assign({ hora: new Date().toISOString() }, ev)); salvar(); desenhar(); };
@@ -15,43 +26,103 @@
     $('modalNao').onclick = () => { $('modal').hidden = true; };
   }
 
-  function telaPreparo(e) {
-    const campos = t => [4, 3, 2, 5, 6, 1].map(pos =>
-      `<label>P${pos}<input inputmode="numeric" maxlength="3" data-eq="${t}" data-pos="${pos - 1}" value="${esc(dados.escalacao[t][pos - 1] || '')}"></label>`).join('');
-    $('preparo').innerHTML = `<h2>Preparar o ${e.n}º set</h2>` + ['A', 'B'].map(t =>
-      `<fieldset class="eq${t}"><legend>Equipe ${t}</legend><input class="nome" id="nome${t}" value="${esc(dados.nomes[t])}"><p>Camisas na formação inicial (rede em cima)</p><div class="quadra">${campos(t)}</div></fieldset>`).join('') +
-      `<p>Quem saca primeiro?</p><div class="linha"><button class="iniciar" data-saque="A">Equipe A saca</button><button class="iniciar" data-saque="B">Equipe B saca</button></div><p id="erro" role="alert"></p>`;
-    $('preparo').querySelectorAll('input').forEach(i => i.oninput = () => {
-      if (i.dataset.eq) dados.escalacao[i.dataset.eq][+i.dataset.pos] = i.value.trim();
-      else dados.nomes[i.id.slice(4)] = i.value;
-      salvar();
+  const nomeEq = t => dados.equipes[t].nome.trim() || `Equipe ${t}`;
+  const hora = iso => iso ? new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
+  const dataBR = d => d.split('-').reverse().join('/');
+  const atleta = (t, num) => dados.equipes[t].atletas.find(a => a.num === num) || { num, nome: '' };
+  const ir = passo => { dados.passo = passo; salvar(); desenhar(); window.scrollTo(0, 0); };
+  const erro = texto => { $('erro').textContent = texto; };
+
+  function telaDados() {
+    const campo = (k, rotulo, tipo = 'text') => `<label>${rotulo}<input type="${tipo}" data-info="${k}" value="${esc(dados.info[k])}"></label>`;
+    $('preparo').innerHTML = `<h2>Dados da partida</h2><div class="form">${campo('competicao', 'Competição')}${campo('ginasio', 'Ginásio')}
+      <div class="linha">${campo('data', 'Data', 'date')}${campo('horario', 'Horário previsto', 'time')}</div>
+      <label>Naipe<select data-info="naipe">${['', 'Feminino', 'Masculino', 'Misto'].map(n => `<option value="${n}" ${dados.info.naipe === n ? 'selected' : ''}>${n || 'Selecione'}</option>`).join('')}</select></label>
+      ${campo('arbitro1', '1º árbitro')}${campo('arbitro2', '2º árbitro')}${campo('apontador', 'Apontador')}</div>
+      <button class="principal" id="avancar">Continuar para equipes</button>`;
+    $('preparo').querySelectorAll('[data-info]').forEach(i => i.oninput = () => { dados.info[i.dataset.info] = i.value; salvar(); });
+    $('avancar').onclick = () => ir('equipes');
+  }
+
+  function validarEquipe(t) {
+    const eq = dados.equipes[t];
+    const lista = eq.atletas.filter(a => a.num || a.nome.trim());
+    if (lista.some(a => !/^\d{1,3}$/.test(a.num))) return `${nomeEq(t)}: todo atleta precisa de um número.`;
+    if (new Set(lista.map(a => Number(a.num))).size !== lista.length) return `${nomeEq(t)}: há números de camisa repetidos.`;
+    if (lista.filter(a => !a.libero).length < 6) return `${nomeEq(t)}: cadastre pelo menos seis atletas, sem contar líberos.`;
+    if (lista.filter(a => a.libero).length > 2) return `${nomeEq(t)}: no máximo dois líberos.`;
+    if (lista.filter(a => a.capitao).length > 1) return `${nomeEq(t)}: marque só um capitão.`;
+    return '';
+  }
+
+  function telaEquipes() {
+    $('preparo').innerHTML = `<h2>Equipes e atletas</h2>` + ['A', 'B'].map(t => {
+      const eq = dados.equipes[t];
+      const campo = (k, rotulo) => `<label>${rotulo}<input data-eq="${t}" data-k="${k}" value="${esc(eq[k])}"></label>`;
+      return `<fieldset class="eq${t}"><legend>Equipe ${t}</legend><div class="form">${campo('nome', 'Nome da equipe')}${campo('tecnico', 'Técnico')}${campo('auxiliar', 'Auxiliar (opcional)')}</div>
+        <div class="atleta cab"><span>Nº</span><span>Nome</span><span>Cap.</span><span>Líb.</span><span></span></div>` +
+        eq.atletas.map((a, i) => `<div class="atleta" data-eq="${t}" data-i="${i}"><input inputmode="numeric" maxlength="3" data-a="num" value="${esc(a.num)}" aria-label="Número"><input data-a="nome" value="${esc(a.nome)}" aria-label="Nome"><input type="checkbox" data-a="capitao" ${a.capitao ? 'checked' : ''} aria-label="Capitão"><input type="checkbox" data-a="libero" ${a.libero ? 'checked' : ''} aria-label="Líbero"><button data-remover aria-label="Remover atleta">×</button></div>`).join('') +
+        `<button class="mais" data-mais="${t}">+ Adicionar atleta</button></fieldset>`;
+    }).join('') + `<p id="erro" role="alert"></p><div class="linha"><button id="voltar">Voltar</button><button class="principal" id="avancar">Continuar para formação</button></div>`;
+    $('preparo').querySelectorAll('[data-k]').forEach(i => i.oninput = () => { dados.equipes[i.dataset.eq][i.dataset.k] = i.value; salvar(); });
+    $('preparo').querySelectorAll('.atleta[data-i]').forEach(linha => {
+      const lista = dados.equipes[linha.dataset.eq].atletas, i = +linha.dataset.i;
+      linha.querySelectorAll('[data-a]').forEach(c => c.oninput = () => { lista[i][c.dataset.a] = c.type === 'checkbox' ? c.checked : c.dataset.a === 'num' ? c.value.trim() : c.value; salvar(); });
+      linha.querySelector('[data-remover]').onclick = () => { lista.splice(i, 1); salvar(); desenhar(); };
     });
+    $('preparo').querySelectorAll('[data-mais]').forEach(b => b.onclick = () => { dados.equipes[b.dataset.mais].atletas.push(atletaVazio()); salvar(); desenhar(); });
+    $('voltar').onclick = () => ir('dados');
+    $('avancar').onclick = () => { const m = validarEquipe('A') || validarEquipe('B'); if (m) erro(m); else ir('set'); };
+  }
+
+  const alvo = { A: null, B: null };
+  function telaFormacao(e) {
+    const aptos = t => dados.equipes[t].atletas.filter(a => a.num && !a.libero);
+    const anterior = [...dados.eventos].reverse().find(ev => ev.tipo === 'INICIO_SET');
+    for (const t of ['A', 'B']) {
+      dados.escalacao[t] = Array.from({ length: 6 }, (_, i) => aptos(t).some(a => a.num === dados.escalacao[t][i]) ? dados.escalacao[t][i] : '');
+      if (alvo[t] === null || dados.escalacao[t][alvo[t]]) alvo[t] = dados.escalacao[t].indexOf('');
+    }
+    $('preparo').innerHTML = `<h2>Formação do ${e.n}º set</h2><p class="dica">Toque nos atletas na ordem P1 a P6, ou toque antes na posição desejada. Toque numa posição preenchida para liberar.</p>` + ['A', 'B'].map(t =>
+      `<fieldset class="eq${t}"><legend>${esc(nomeEq(t))}</legend><div class="quadra">${[4, 3, 2, 5, 6, 1].map(p => `<button class="vaga${alvo[t] === p - 1 ? ' alvo' : ''}" data-eq="${t}" data-vaga="${p - 1}"><small>P${p}</small>${esc(dados.escalacao[t][p - 1] || '–')}</button>`).join('')}</div>
+       <div class="banco">${aptos(t).filter(a => !dados.escalacao[t].includes(a.num)).map(a => `<button data-eq="${t}" data-num="${esc(a.num)}"><b>${esc(a.num)}</b> ${esc(a.nome)}${a.capitao ? ' (C)' : ''}</button>`).join('')}</div></fieldset>`).join('') +
+      (anterior ? `<button class="principal" id="repetir">Repetir formação do set anterior</button>` : '') +
+      `<p>Quem saca primeiro?</p><div class="linha">${['A', 'B'].map(t => `<button class="iniciar principal" data-saque="${t}">${esc(nomeEq(t))}</button>`).join('')}</div><p id="erro" role="alert"></p><button class="mais" id="voltar">Editar equipes e dados</button>`;
+    const refazer = () => { salvar(); desenhar(); };
+    $('preparo').querySelectorAll('[data-vaga]').forEach(b => b.onclick = () => { const t = b.dataset.eq, i = +b.dataset.vaga; dados.escalacao[t][i] = ''; alvo[t] = i; refazer(); });
+    $('preparo').querySelectorAll('[data-num]').forEach(b => b.onclick = () => { const t = b.dataset.eq; if (alvo[t] < 0) return; dados.escalacao[t][alvo[t]] = b.dataset.num; alvo[t] = null; refazer(); });
+    if (anterior) $('repetir').onclick = () => { dados.escalacao = { A: anterior.A.slice(), B: anterior.B.slice() }; alvo.A = alvo.B = null; refazer(); };
+    $('voltar').onclick = () => ir('equipes');
     $('preparo').querySelectorAll('.iniciar').forEach(b => b.onclick = () => {
-      for (const t of ['A', 'B']) {
-        const f = Array.from({ length: 6 }, (_, i) => dados.escalacao[t][i] || '');
-        if (f.some(n => !/^\d{1,3}$/.test(n)) || new Set(f.map(Number)).size !== 6) {
-          $('erro').textContent = `Equipe ${t}: informe seis camisas diferentes.`; return;
-        }
-      }
-      registrar({ tipo: 'INICIO_SET', saque: b.dataset.saque, A: dados.escalacao.A.slice(0, 6), B: dados.escalacao.B.slice(0, 6) });
+      const falta = ['A', 'B'].find(t => dados.escalacao[t].some(n => !n));
+      if (falta) return erro(`${nomeEq(falta)}: complete as seis posições.`);
+      registrar({ tipo: 'INICIO_SET', saque: b.dataset.saque, A: dados.escalacao.A.slice(), B: dados.escalacao.B.slice() });
     });
+  }
+
+  const resumoSets = e => e.historico.map(h => `<p class="dica">${h.n}º set: ${h.A} × ${h.B} · ${hora(h.inicio)} às ${hora(h.fim)} (${Math.round((new Date(h.fim) - new Date(h.inicio)) / 60000)} min)</p>`).join('');
+  function cabecalho(e) {
+    const i = dados.info;
+    return [i.competicao, i.ginasio, i.naipe, i.data && dataBR(i.data), e.inicio && `partida iniciada às ${hora(e.inicio)}`].filter(Boolean).map(esc).join(' · ');
   }
 
   function desenhar() {
     const e = Motor.estado(dados.eventos), s = e.set;
     const ordem = dados.invertido ? ['B', 'A'] : ['A', 'B'];
-    $('sets').textContent = `Sets  ${dados.nomes[ordem[0]]} ${e.sets[ordem[0]]} × ${e.sets[ordem[1]]} ${dados.nomes[ordem[1]]}`;
+    $('sets').textContent = `Sets  ${nomeEq(ordem[0])} ${e.sets[ordem[0]]} × ${e.sets[ordem[1]]} ${nomeEq(ordem[1])}`;
+    $('cabecalho').innerHTML = cabecalho(e);
     $('preparo').hidden = !!s || !!e.vencedor;
     $('jogo').hidden = !s;
     $('final').hidden = !e.vencedor;
     $('desfazer').disabled = !dados.eventos.length;
-    if (!s && !e.vencedor) telaPreparo(e);
+    $('anteriores').innerHTML = e.vencedor ? '' : resumoSets(e);
+    if (!s && !e.vencedor) ({ dados: telaDados, equipes: telaEquipes }[dados.passo] || (() => telaFormacao(e)))();
     if (e.vencedor) {
-      $('final').innerHTML = `<h2>${esc(dados.nomes[e.vencedor])} venceu a partida</h2>` + e.historico.map(h => `<p>${h.n}º set: ${h.A} × ${h.B}</p>`).join('');
+      $('final').innerHTML = `<h2>${esc(nomeEq(e.vencedor))} venceu a partida</h2><p class="dica">Início ${hora(e.inicio)} · término ${hora(e.fim)}</p>` + resumoSets(e);
     }
-    if (!s) return;
+    if (!s) { $('linhas').innerHTML = ''; return; }
     $('placar').innerHTML = ordem.map(t =>
-      `<button class="time eq${t}" data-eq="${t}" ${e.fimPendente || e.trocaPendente ? 'disabled' : ''}><span class="n">${esc(dados.nomes[t])}</span><span class="p">${s.pontos[t]}</span><span class="s">${s.saque === t ? '● saque: camisa ' + esc(s.formacao[t][0]) : '&nbsp;'}</span></button>`).join('');
+      `<button class="time eq${t}" data-eq="${t}" ${e.fimPendente || e.trocaPendente ? 'disabled' : ''}><span class="n">${esc(nomeEq(t))}</span><span class="p">${s.pontos[t]}</span><span class="s">${s.saque === t ? '● saca ' + esc(s.formacao[t][0] + ' ' + atleta(t, s.formacao[t][0]).nome) : '&nbsp;'}</span></button>`).join('');
     $('placar').querySelectorAll('button').forEach(b => b.onclick = () => {
       const agora = Date.now();
       if (agora - (desenhar.ultimo || 0) < 600) return; // evita toque duplo
@@ -59,13 +130,14 @@
       registrar({ tipo: 'PONTO', equipe: b.dataset.eq });
     });
     $('quadras').innerHTML = ordem.map(t =>
-      `<div class="eq${t}"><h3>${esc(dados.nomes[t])}</h3><div class="quadra">${[4, 3, 2, 5, 6, 1].map(p => `<div class="pos${p === 1 && s.saque === t ? ' saca' : ''}"><small>P${p}</small>${esc(s.formacao[t][p - 1])}</div>`).join('')}</div></div>`).join('');
+      `<div class="eq${t}"><h3>${esc(nomeEq(t))}</h3><div class="quadra">${[4, 3, 2, 5, 6, 1].map(p => `<div class="pos${p === 1 && s.saque === t ? ' saca' : ''}"><small>P${p}</small>${esc(s.formacao[t][p - 1])}<span>${esc(atleta(t, s.formacao[t][p - 1]).nome.split(' ')[0])}</span></div>`).join('')}</div></div>`).join('');
     const acao = $('acao');
     acao.hidden = !(e.fimPendente || e.trocaPendente);
     if (e.fimPendente) { acao.textContent = `Encerrar o ${s.n}º set (${s.pontos.A} × ${s.pontos.B})`; acao.onclick = () => registrar({ tipo: 'FIM_SET' }); }
     else if (e.trocaPendente) { acao.textContent = 'Troca de lado feita'; acao.onclick = () => { dados.invertido = !dados.invertido; registrar({ tipo: 'TROCA_LADO' }); }; }
+    $('inicioSet').textContent = `${s.n}º set · início ${hora(s.inicio)}`;
     $('linhas').innerHTML = s.linhas.slice().reverse().map(l =>
-      `<li><b>${l.A} × ${l.B}</b> ${esc(dados.nomes[l.equipe])}${l.rodou ? ' (rodízio)' : ''}, saca ${esc(l.sacador)}</li>`).join('');
+      `<li><small>${hora(l.hora)}</small> <b>${l.A} × ${l.B}</b> ${esc(nomeEq(l.equipe))}${l.rodou ? ' (rodízio)' : ''}, saca ${esc(l.sacador)}</li>`).join('');
   }
 
   $('desfazer').onclick = () => {
@@ -86,5 +158,6 @@
   };
   $('nova').onclick = () => perguntar('Apagar esta partida e começar outra?', () => { dados = novo(); salvar(); desenhar(); });
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  $('versao').textContent = `versão ${VERSAO}`;
   desenhar();
 })();
