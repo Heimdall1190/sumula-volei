@@ -50,6 +50,12 @@ fieldset{min-width:0}
 .pos span{display:block;font-size:11px;min-height:14px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding:0 3px}
 .quadra>*{min-width:0}
 li small{color:#aeb9c4}
+.acoes{display:grid;gap:6px;margin-top:8px}.acoes button{padding:11px 4px;font-size:14px}
+#pendente{width:100%;margin-top:10px;background:#b3372c;font-weight:600}
+#tempo{text-align:center;font-size:20px;font-weight:700;background:#7a5b12;border-radius:10px;padding:10px;margin:6px 0}
+#painel{position:fixed;inset:0;background:#000b;overflow:auto;padding:calc(16px + env(safe-area-inset-top)) 12px 16px}
+#painelCorpo{background:#151d26;border-radius:12px;padding:14px;max-width:420px;margin:0 auto}
+.lista{display:grid;gap:8px;margin-top:8px}.lista button{text-align:left}
 </style>
 </head>
 <body>
@@ -60,7 +66,9 @@ li small{color:#aeb9c4}
   <section id="preparo"></section>
   <section id="jogo">
     <p id="inicioSet" class="dica"></p>
+    <p id="tempo" hidden></p>
     <div id="placar"></div>
+    <button id="pendente" hidden></button>
     <button id="acao" hidden></button>
     <div id="quadras"></div>
   </section>
@@ -75,6 +83,7 @@ li small{color:#aeb9c4}
   <ol id="linhas"></ol>
   <p id="versao" class="dica"></p>
 </main>
+<div id="painel" hidden><div id="painelCorpo"></div></div>
 <div id="modal" hidden><div><p id="modalTexto"></p><p class="linha"><button id="modalNao">Cancelar</button><button id="modalSim">Confirmar</button></p></div></div>
 <script src="motor.js"></script>
 <script src="app.js"></script>

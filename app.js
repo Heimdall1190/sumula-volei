@@ -1,11 +1,11 @@
 (function () {
   const CHAVE = 'sumula-volei-v1';
   const $ = id => document.getElementById(id);
-  const VERSAO = 2;
+  const VERSAO = 3;
   const hoje = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const atletaVazio = () => ({ num: '', nome: '', capitao: false, libero: false });
   const equipeVazia = nome => ({ nome, tecnico: '', auxiliar: '', atletas: Array.from({ length: 6 }, atletaVazio) });
-  const novo = () => ({ info: { competicao: '', ginasio: '', data: hoje(), horario: '', naipe: '', arbitro1: '', arbitro2: '', apontador: '' },
+  const novo = () => ({ info: { competicao: '', ginasio: '', data: hoje(), horario: '', naipe: '', limiteSubs: '6', arbitro1: '', arbitro2: '', apontador: '' },
     equipes: { A: equipeVazia('Equipe A'), B: equipeVazia('Equipe B') }, passo: 'dados', eventos: [], anulados: [], invertido: false, escalacao: { A: [], B: [] } });
   let dados = novo();
   try {
@@ -17,7 +17,12 @@
   } catch (e) {}
   const salvar = () => { try { localStorage.setItem(CHAVE, JSON.stringify(dados)); } catch (e) { $('aviso').textContent = 'Atenção: este aparelho não está salvando a partida.'; } };
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const registrar = ev => { dados.eventos.push(Object.assign({ hora: new Date().toISOString() }, ev)); salvar(); desenhar(); };
+  const registrar = ev => {
+    const novos = dados.eventos.concat(Object.assign({ hora: new Date().toISOString() }, ev));
+    try { Motor.estado(novos); } catch (err) { $('aviso').textContent = err.message; return; }
+    $('aviso').textContent = '';
+    dados.eventos = novos; salvar(); desenhar();
+  };
 
   function perguntar(texto, sim) {
     $('modalTexto').textContent = texto;
@@ -38,6 +43,7 @@
     $('preparo').innerHTML = `<h2>Dados da partida</h2><div class="form">${campo('competicao', 'Competição')}${campo('ginasio', 'Ginásio')}
       <div class="linha">${campo('data', 'Data', 'date')}${campo('horario', 'Horário previsto', 'time')}</div>
       <label>Naipe<select data-info="naipe">${['', 'Feminino', 'Masculino', 'Misto'].map(n => `<option value="${n}" ${dados.info.naipe === n ? 'selected' : ''}>${n || 'Selecione'}</option>`).join('')}</select></label>
+      <label>Substituições por set<select data-info="limiteSubs">${[['6', '6 (regra oficial)'], ['8', '8 (teste FIVB 2026)']].map(([v, r]) => `<option value="${v}" ${String(dados.info.limiteSubs || 6) === v ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
       ${campo('arbitro1', '1º árbitro')}${campo('arbitro2', '2º árbitro')}${campo('apontador', 'Apontador')}</div>
       <button class="principal" id="avancar">Continuar para equipes</button>`;
     $('preparo').querySelectorAll('[data-info]').forEach(i => i.oninput = () => { dados.info[i.dataset.info] = i.value; salvar(); });
@@ -77,7 +83,7 @@
 
   const alvo = { A: null, B: null };
   function telaFormacao(e) {
-    const aptos = t => dados.equipes[t].atletas.filter(a => a.num && !a.libero);
+    const aptos = t => dados.equipes[t].atletas.filter(a => a.num && !a.libero && !e.desqualificados[t].includes(a.num) && !e.removidos[t].includes(a.num));
     const anterior = [...dados.eventos].reverse().find(ev => ev.tipo === 'INICIO_SET');
     for (const t of ['A', 'B']) {
       dados.escalacao[t] = Array.from({ length: 6 }, (_, i) => aptos(t).some(a => a.num === dados.escalacao[t][i]) ? dados.escalacao[t][i] : '');
@@ -87,7 +93,8 @@
       `<fieldset class="eq${t}"><legend>${esc(nomeEq(t))}</legend><div class="quadra">${[4, 3, 2, 5, 6, 1].map(p => `<button class="vaga${alvo[t] === p - 1 ? ' alvo' : ''}" data-eq="${t}" data-vaga="${p - 1}"><small>P${p}</small>${esc(dados.escalacao[t][p - 1] || '–')}</button>`).join('')}</div>
        <div class="banco">${aptos(t).filter(a => !dados.escalacao[t].includes(a.num)).map(a => `<button data-eq="${t}" data-num="${esc(a.num)}"><b>${esc(a.num)}</b> ${esc(a.nome)}${a.capitao ? ' (C)' : ''}</button>`).join('')}</div></fieldset>`).join('') +
       (anterior ? `<button class="principal" id="repetir">Repetir formação do set anterior</button>` : '') +
-      `<p>Quem saca primeiro?</p><div class="linha">${['A', 'B'].map(t => `<button class="iniciar principal" data-saque="${t}">${esc(nomeEq(t))}</button>`).join('')}</div><p id="erro" role="alert"></p><button class="mais" id="voltar">Editar equipes e dados</button>`;
+      `<p>Quem saca primeiro?</p><div class="linha">${['A', 'B'].map(t => `<button class="iniciar principal" data-saque="${t}">${esc(nomeEq(t))}</button>`).join('')}</div><p id="erro" role="alert"></p>` + ['A', 'B'].filter(t => e.n > 1 && aptos(t).length < 6).map(t => `<button class="mais" data-incompleta="${t}">${esc(nomeEq(t))} incompleta: encerrar a partida</button>`).join('') + `<button class="mais" id="voltar">Editar equipes e dados</button>`;
+    $('preparo').querySelectorAll('[data-incompleta]').forEach(b => b.onclick = () => perguntar(`Encerrar a partida porque ${nomeEq(b.dataset.incompleta)} não tem seis atletas aptos?`, () => registrar({ tipo: 'INCOMPLETA', equipe: b.dataset.incompleta })));
     const refazer = () => { salvar(); desenhar(); };
     $('preparo').querySelectorAll('[data-vaga]').forEach(b => b.onclick = () => { const t = b.dataset.eq, i = +b.dataset.vaga; dados.escalacao[t][i] = ''; alvo[t] = i; refazer(); });
     $('preparo').querySelectorAll('[data-num]').forEach(b => b.onclick = () => { const t = b.dataset.eq; if (alvo[t] < 0) return; dados.escalacao[t][alvo[t]] = b.dataset.num; alvo[t] = null; refazer(); });
@@ -96,7 +103,7 @@
     $('preparo').querySelectorAll('.iniciar').forEach(b => b.onclick = () => {
       const falta = ['A', 'B'].find(t => dados.escalacao[t].some(n => !n));
       if (falta) return erro(`${nomeEq(falta)}: complete as seis posições.`);
-      registrar({ tipo: 'INICIO_SET', saque: b.dataset.saque, A: dados.escalacao.A.slice(), B: dados.escalacao.B.slice() });
+      registrar({ tipo: 'INICIO_SET', limite: Number(dados.info.limiteSubs) || 6, saque: b.dataset.saque, A: dados.escalacao.A.slice(), B: dados.escalacao.B.slice() });
     });
   }
 
@@ -104,6 +111,63 @@
   function cabecalho(e) {
     const i = dados.info;
     return [i.competicao, i.ginasio, i.naipe, i.data && dataBR(i.data), e.inicio && `partida iniciada às ${hora(e.inicio)}`].filter(Boolean).map(esc).join(' · ');
+  }
+
+  const NIVEL = { ADVERTENCIA: 'advertência', PENALIDADE: 'penalidade', EXPULSAO: 'expulsão', DESQUALIFICACAO: 'desqualificação' };
+  const CATEGORIA = { ADVERTENCIA: 'conduta menor', RUDE: 'conduta rude', OFENSIVA: 'conduta ofensiva', AGRESSAO: 'agressão', RETARDAMENTO: 'retardamento' };
+  const nomePessoa = (t, p) => p === 'TEC' ? `técnico ${dados.equipes[t].tecnico}`.trim() : p === 'AUX' ? `auxiliar ${dados.equipes[t].auxiliar}`.trim() : p === 'EQUIPE' ? 'equipe' : `${p} ${atleta(t, p).nome}`.trim();
+  const numeros = t => dados.equipes[t].atletas.filter(a => a.num && !a.libero).map(a => a.num);
+
+  function painel(titulo, html, ligar) {
+    $('painelCorpo').innerHTML = `<h3>${esc(titulo)}</h3>${html}<button class="mais" data-fechar>Cancelar</button>`;
+    $('painel').hidden = false;
+    $('painelCorpo').querySelector('[data-fechar]').onclick = fecharPainel;
+    if (ligar) ligar($('painelCorpo'));
+  }
+  const fecharPainel = () => { $('painel').hidden = true; };
+  const lista = itens => `<div class="lista">${itens.map(([v, r]) => `<button data-v="${esc(v)}">${esc(r)}</button>`).join('')}</div>`;
+  const aoEscolher = fn => el => el.querySelectorAll('[data-v]').forEach(b => b.onclick = () => fn(b.dataset.v));
+
+  function telaSubstituicao(t, sai) {
+    const e = Motor.estado(dados.eventos), s = e.set;
+    if (!sai) return painel(`Substituição · ${nomeEq(t)} · quem sai?`, lista(s.formacao[t].map((n, i) => [n, `P${i + 1} · ${nomePessoa(t, n)}`])), aoEscolher(n => telaSubstituicao(t, n)));
+    const { regulares, excepcionais } = Motor.opcoes(e, t, sai, numeros(t));
+    const obrigatoria = s.pendentes.some(p => p.equipe === t && p.num === sai);
+    const fazer = (entra, excepcional) => { fecharPainel(); registrar({ tipo: 'SUBSTITUICAO', equipe: t, sai, entra, excepcional }); };
+    if (regulares.length) return painel(`Sai ${nomePessoa(t, sai)} · quem entra?`, lista(regulares.map(n => [n, nomePessoa(t, n)])), aoEscolher(n => fazer(n, false)));
+    if (excepcionais.length) return painel(`Substituição excepcional · sai ${nomePessoa(t, sai)}`,
+      `<p class="dica">Não há substituição regular possível. ${obrigatoria ? 'Por causa da sanção, a excepcional é permitida.' : 'A excepcional só vale para lesão ou doença.'} Quem sai não volta mais nesta partida.</p>` + lista(excepcionais.map(n => [n, nomePessoa(t, n)])), aoEscolher(n => fazer(n, true)));
+    painel(`Sai ${nomePessoa(t, sai)}`, `<p class="dica">Não há atleta disponível para entrar.</p>` + (obrigatoria ? lista([['x', `Declarar ${nomeEq(t)} incompleta (perde o set)`]]) : ''),
+      aoEscolher(() => { fecharPainel(); registrar({ tipo: 'INCOMPLETA', equipe: t }); }));
+  }
+
+  function telaSancao(t) {
+    const eq = dados.equipes[t];
+    const pessoas = [['EQUIPE', 'Retardamento de jogo (equipe)']].concat(eq.atletas.filter(a => a.num).map(a => [a.num, `${a.num} ${a.nome}${a.libero ? ' (líbero)' : ''}`]), [['TEC', nomePessoa(t, 'TEC')], ['AUX', nomePessoa(t, 'AUX')]]);
+    const confirmar = (pessoa, categoria) => {
+      const nivel = Motor.sancao(Motor.estado(dados.eventos), t, pessoa, categoria);
+      const efeito = { ADVERTENCIA: 'Fica registrada, sem ponto.', PENALIDADE: `Ponto e saque para ${nomeEq(Motor.outro(t))}.`, EXPULSAO: 'Fora até o fim do set.', DESQUALIFICACAO: 'Fora até o fim da partida.' }[nivel];
+      painel(`${NIVEL[nivel].toUpperCase()} · ${nomePessoa(t, pessoa)}`, `<p>${esc(CATEGORIA[categoria])}. ${esc(efeito)}</p>` + lista([['ok', 'Registrar sanção']]),
+        aoEscolher(() => { fecharPainel(); registrar({ tipo: 'SANCAO', equipe: t, pessoa, categoria }); }));
+    };
+    painel(`Sanção · ${nomeEq(t)}`, lista(pessoas), aoEscolher(p => p === 'EQUIPE' ? confirmar(p, 'RETARDAMENTO') :
+      painel(`Conduta · ${nomePessoa(t, p)}`, lista([['ADVERTENCIA', 'Menor (amarelo, só registro)'], ['RUDE', 'Rude'], ['OFENSIVA', 'Ofensiva'], ['AGRESSAO', 'Agressão']]), aoEscolher(c => confirmar(p, c)))));
+  }
+
+  function textoLinha(l) {
+    const eq = esc(nomeEq(l.equipe));
+    if (l.tipo === 'SUBSTITUICAO') return `${eq}: ${l.excepcional ? 'substituição excepcional' : 'substituição'}, sai ${esc(l.sai)}, entra ${esc(l.entra)}`;
+    if (l.tipo === 'TEMPO') return `${eq}: tempo de descanso`;
+    if (l.tipo === 'SANCAO') return `${eq}: ${NIVEL[l.nivel]} (${CATEGORIA[l.categoria]}), ${esc(nomePessoa(l.equipe, l.pessoa))}`;
+    if (l.tipo === 'INCOMPLETA') return `${eq}: equipe incompleta, set encerrado`;
+    return `${eq}${l.motivo ? ' (penalidade)' : ''}${l.rodou ? ' (rodízio)' : ''}, saca ${esc(l.sacador)}`;
+  }
+
+  function cronometro() {
+    const u = dados.eventos[dados.eventos.length - 1];
+    const resta = u && u.tipo === 'TEMPO' ? 30 - Math.floor((Date.now() - new Date(u.hora)) / 1000) : 0;
+    $('tempo').hidden = resta <= 0;
+    if (resta > 0) $('tempo').textContent = `Tempo de ${nomeEq(u.equipe)} · ${resta} s`;
   }
 
   function desenhar() {
@@ -122,7 +186,7 @@
     }
     if (!s) { $('linhas').innerHTML = ''; return; }
     $('placar').innerHTML = ordem.map(t =>
-      `<button class="time eq${t}" data-eq="${t}" ${e.fimPendente || e.trocaPendente ? 'disabled' : ''}><span class="n">${esc(nomeEq(t))}</span><span class="p">${s.pontos[t]}</span><span class="s">${s.saque === t ? '● saca ' + esc(s.formacao[t][0] + ' ' + atleta(t, s.formacao[t][0]).nome) : '&nbsp;'}</span></button>`).join('');
+      `<button class="time eq${t}" data-eq="${t}" ${e.fimPendente || e.trocaPendente || s.pendentes.length ? 'disabled' : ''}><span class="n">${esc(nomeEq(t))}</span><span class="p">${s.pontos[t]}</span><span class="s">${s.saque === t ? '● saca ' + esc(s.formacao[t][0] + ' ' + atleta(t, s.formacao[t][0]).nome) : '&nbsp;'}</span></button>`).join('');
     $('placar').querySelectorAll('button').forEach(b => b.onclick = () => {
       const agora = Date.now();
       if (agora - (desenhar.ultimo || 0) < 600) return; // evita toque duplo
@@ -130,19 +194,29 @@
       registrar({ tipo: 'PONTO', equipe: b.dataset.eq });
     });
     $('quadras').innerHTML = ordem.map(t =>
-      `<div class="eq${t}"><h3>${esc(nomeEq(t))}</h3><div class="quadra">${[4, 3, 2, 5, 6, 1].map(p => `<div class="pos${p === 1 && s.saque === t ? ' saca' : ''}"><small>P${p}</small>${esc(s.formacao[t][p - 1])}<span>${esc(atleta(t, s.formacao[t][p - 1]).nome.split(' ')[0])}</span></div>`).join('')}</div></div>`).join('');
+      `<div class="eq${t}"><h3>${esc(nomeEq(t))}</h3><div class="quadra">${[4, 3, 2, 5, 6, 1].map(p => `<div class="pos${p === 1 && s.saque === t ? ' saca' : ''}"><small>P${p}</small>${esc(s.formacao[t][p - 1])}<span>${esc(atleta(t, s.formacao[t][p - 1]).nome.split(' ')[0])}</span></div>`).join('')}</div>
+       <div class="acoes"><button data-acao="sub" data-eq="${t}">Substituição ${s.nSubs[t]}/${s.limite}</button><button data-acao="tempo" data-eq="${t}" ${s.tempos[t] >= 2 ? 'disabled' : ''}>Tempo ${s.tempos[t]}/2</button><button data-acao="sancao" data-eq="${t}">Sanção</button></div></div>`).join('');
+    $('quadras').querySelectorAll('[data-acao]').forEach(b => {
+      const t = b.dataset.eq;
+      b.disabled = b.disabled || e.fimPendente;
+      b.onclick = () => ({ sub: () => telaSubstituicao(t), sancao: () => telaSancao(t), tempo: () => perguntar(`Registrar tempo para ${nomeEq(t)}?`, () => registrar({ tipo: 'TEMPO', equipe: t })) })[b.dataset.acao]();
+    });
+    const pend = s.pendentes[0];
+    $('pendente').hidden = !pend;
+    if (pend) { $('pendente').textContent = `Substituir agora: ${nomePessoa(pend.equipe, pend.num)} (${nomeEq(pend.equipe)})`; $('pendente').onclick = () => telaSubstituicao(pend.equipe, pend.num); }
+    cronometro();
     const acao = $('acao');
     acao.hidden = !(e.fimPendente || e.trocaPendente);
     if (e.fimPendente) { acao.textContent = `Encerrar o ${s.n}º set (${s.pontos.A} × ${s.pontos.B})`; acao.onclick = () => registrar({ tipo: 'FIM_SET' }); }
     else if (e.trocaPendente) { acao.textContent = 'Troca de lado feita'; acao.onclick = () => { dados.invertido = !dados.invertido; registrar({ tipo: 'TROCA_LADO' }); }; }
     $('inicioSet').textContent = `${s.n}º set · início ${hora(s.inicio)}`;
     $('linhas').innerHTML = s.linhas.slice().reverse().map(l =>
-      `<li><small>${hora(l.hora)}</small> <b>${l.A} × ${l.B}</b> ${esc(nomeEq(l.equipe))}${l.rodou ? ' (rodízio)' : ''}, saca ${esc(l.sacador)}</li>`).join('');
+      `<li><small>${hora(l.hora)}</small> <b>${l.A} × ${l.B}</b> ${textoLinha(l)}</li>`).join('');
   }
 
   $('desfazer').onclick = () => {
     const ult = dados.eventos[dados.eventos.length - 1];
-    const nome = { PONTO: 'o último ponto', INICIO_SET: 'o início do set', FIM_SET: 'o encerramento do set', TROCA_LADO: 'a troca de lado' }[ult.tipo];
+    const nome = { PONTO: 'o último ponto', INICIO_SET: 'o início do set', FIM_SET: 'o encerramento do set', TROCA_LADO: 'a troca de lado', SUBSTITUICAO: 'a substituição', TEMPO: 'o tempo de descanso', SANCAO: 'a sanção', INCOMPLETA: 'a declaração de equipe incompleta' }[ult.tipo];
     perguntar(`Desfazer ${nome}?`, () => {
       const ev = dados.eventos.pop();
       dados.anulados.push(Object.assign({ anuladoEm: new Date().toISOString() }, ev));
@@ -158,6 +232,7 @@
   };
   $('nova').onclick = () => perguntar('Apagar esta partida e começar outra?', () => { dados = novo(); salvar(); desenhar(); });
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  setInterval(cronometro, 500);
   $('versao').textContent = `versão ${VERSAO}`;
   desenhar();
 })();

@@ -4,29 +4,102 @@
   const rodar = f => [f[1], f[2], f[3], f[4], f[5], f[0]]; // índice 0 = posição 1
   const minimo = n => (n === 3 ? 15 : 25);
   const fimDeSet = (a, b, n) => Math.max(a, b) >= minimo(n) && Math.abs(a - b) >= 2;
+  const par = () => ({ A: [], B: [] });
+  const exigir = (ok, msg) => { if (!ok) throw new Error(msg); };
+
+  // Sanção que resulta de uma conduta, considerando o histórico da pessoa na partida.
+  function sancao(e, equipe, pessoa, categoria) {
+    if (categoria === 'RETARDAMENTO') return e.atrasos[equipe] ? 'PENALIDADE' : 'ADVERTENCIA';
+    const h = e.condutas[equipe][pessoa] || {};
+    if (categoria === 'ADVERTENCIA') return 'ADVERTENCIA';
+    if (categoria === 'RUDE') return ['PENALIDADE', 'EXPULSAO', 'DESQUALIFICACAO'][Math.min(h.RUDE || 0, 2)];
+    if (categoria === 'OFENSIVA') return h.OFENSIVA ? 'DESQUALIFICACAO' : 'EXPULSAO';
+    return 'DESQUALIFICACAO';
+  }
+
+  // Quem pode entrar no lugar de "sai". elenco = números dos atletas, sem líberos.
+  function opcoes(e, t, sai, elenco) {
+    const s = e.set;
+    const fora = elenco.filter(n => !s.formacao[t].includes(n) && !s.expulsos[t].includes(n) && !e.desqualificados[t].includes(n) && !e.removidos[t].includes(n));
+    let regulares = [];
+    if (s.nSubs[t] < s.limite) {
+      const p = s.pares[t].find(x => x.reserva === sai && !x.voltou);
+      if (p) regulares = fora.filter(n => n === p.titular);
+      else if (s.titulares[t].includes(sai) && !s.pares[t].some(x => x.titular === sai)) regulares = fora.filter(n => !s.titulares[t].includes(n) && !s.pares[t].some(x => x.reserva === n));
+    }
+    return { regulares, excepcionais: regulares.length ? [] : fora };
+  }
+
+  function ponto(s, equipe, hora, motivo) {
+    const rodou = s.saque !== equipe;
+    if (rodou) s.formacao[equipe] = rodar(s.formacao[equipe]);
+    s.saque = equipe;
+    s.pontos[equipe]++;
+    s.linhas.push({ tipo: 'PONTO', hora, equipe, A: s.pontos.A, B: s.pontos.B, rodou, sacador: s.formacao[equipe][0], motivo });
+  }
 
   function estado(eventos) {
-    const e = { sets: { A: 0, B: 0 }, historico: [], set: null, n: 1, vencedor: null, inicio: null, fim: null };
+    const e = { sets: { A: 0, B: 0 }, historico: [], set: null, n: 1, vencedor: null, inicio: null, fim: null,
+      condutas: { A: {}, B: {} }, atrasos: { A: 0, B: 0 }, desqualificados: par(), removidos: par() };
     for (const ev of eventos) {
+      const s = e.set, t = ev.equipe;
+      const emAndamento = () => exigir(s && !fimDeSet(s.pontos.A, s.pontos.B, s.n), 'Não há set em andamento.');
+      const linha = extra => s.linhas.push(Object.assign({ hora: ev.hora, equipe: t, A: s.pontos.A, B: s.pontos.B }, extra));
       if (ev.tipo === 'INICIO_SET') {
         e.inicio = e.inicio || ev.hora;
-        e.set = { n: e.n, inicio: ev.hora, pontos: { A: 0, B: 0 }, saque: ev.saque, formacao: { A: ev.A.slice(), B: ev.B.slice() }, trocaFeita: false, linhas: [] };
+        e.set = { n: e.n, inicio: ev.hora, limite: ev.limite || 6, pontos: { A: 0, B: 0 }, saque: ev.saque, formacao: { A: ev.A.slice(), B: ev.B.slice() },
+          titulares: { A: ev.A.slice(), B: ev.B.slice() }, pares: par(), nSubs: { A: 0, B: 0 }, tempos: { A: 0, B: 0 }, expulsos: par(), pendentes: [], trocaFeita: false, linhas: [] };
       } else if (ev.tipo === 'PONTO') {
-        const s = e.set;
-        if (!s || fimDeSet(s.pontos.A, s.pontos.B, s.n)) throw new Error('Ponto fora de um set em andamento.');
-        const rodou = s.saque !== ev.equipe;
-        if (rodou) s.formacao[ev.equipe] = rodar(s.formacao[ev.equipe]);
-        s.saque = ev.equipe;
-        s.pontos[ev.equipe]++;
-        s.linhas.push({ hora: ev.hora, equipe: ev.equipe, A: s.pontos.A, B: s.pontos.B, rodou, sacador: s.formacao[ev.equipe][0] });
+        emAndamento();
+        exigir(!s.pendentes.length, 'Há substituição obrigatória pendente.');
+        ponto(s, t, ev.hora);
+      } else if (ev.tipo === 'SUBSTITUICAO') {
+        emAndamento();
+        const i = s.formacao[t].indexOf(ev.sai);
+        exigir(i >= 0 && !s.formacao[t].includes(ev.entra), 'Substituição inválida.');
+        if (ev.excepcional) e.removidos[t].push(ev.sai);
+        else {
+          const op = opcoes(e, t, ev.sai, [ev.entra]).regulares;
+          exigir(op.length, 'Substituição não permitida pela regra.');
+          const p = s.pares[t].find(x => x.reserva === ev.sai && !x.voltou);
+          if (p) p.voltou = true; else s.pares[t].push({ titular: ev.sai, reserva: ev.entra, voltou: false });
+          s.nSubs[t]++;
+        }
+        s.formacao[t][i] = ev.entra;
+        s.pendentes = s.pendentes.filter(p => !(p.equipe === t && p.num === ev.sai));
+        linha({ tipo: 'SUBSTITUICAO', sai: ev.sai, entra: ev.entra, excepcional: !!ev.excepcional });
+      } else if (ev.tipo === 'TEMPO') {
+        emAndamento();
+        exigir(s.tempos[t] < 2, 'A equipe já usou os dois tempos.');
+        s.tempos[t]++;
+        linha({ tipo: 'TEMPO' });
+      } else if (ev.tipo === 'SANCAO') {
+        emAndamento();
+        const nivel = sancao(e, t, ev.pessoa, ev.categoria);
+        if (ev.categoria === 'RETARDAMENTO') e.atrasos[t]++;
+        else {
+          const h = e.condutas[t][ev.pessoa] || (e.condutas[t][ev.pessoa] = {});
+          h[ev.categoria] = (h[ev.categoria] || 0) + 1;
+          if (nivel === 'EXPULSAO') s.expulsos[t].push(ev.pessoa);
+          if (nivel === 'DESQUALIFICACAO') e.desqualificados[t].push(ev.pessoa);
+          if ((nivel === 'EXPULSAO' || nivel === 'DESQUALIFICACAO') && s.formacao[t].includes(ev.pessoa)) s.pendentes.push({ equipe: t, num: ev.pessoa });
+        }
+        linha({ tipo: 'SANCAO', pessoa: ev.pessoa, categoria: ev.categoria, nivel });
+        if (nivel === 'PENALIDADE') ponto(s, outro(t), ev.hora, 'penalidade');
+      } else if (ev.tipo === 'INCOMPLETA') {
+        const v = outro(t);
+        if (s) {
+          s.pontos[v] = Math.max(s.pontos[v], minimo(s.n), s.pontos[t] + 2);
+          s.pendentes = [];
+          linha({ tipo: 'INCOMPLETA' });
+        } else { e.sets[v] = 2; e.vencedor = v; e.fim = ev.hora; }
       } else if (ev.tipo === 'TROCA_LADO') {
-        e.set.trocaFeita = true;
+        s.trocaFeita = true;
       } else if (ev.tipo === 'FIM_SET') {
-        const s = e.set;
-        if (!s || !fimDeSet(s.pontos.A, s.pontos.B, s.n)) throw new Error('Set ainda não pode ser encerrado.');
+        exigir(s && fimDeSet(s.pontos.A, s.pontos.B, s.n), 'Set ainda não pode ser encerrado.');
         const v = s.pontos.A > s.pontos.B ? 'A' : 'B';
         e.sets[v]++;
-        e.historico.push({ n: s.n, inicio: s.inicio, fim: ev.hora, A: s.pontos.A, B: s.pontos.B, vencedor: v });
+        e.historico.push({ n: s.n, inicio: s.inicio, fim: ev.hora, A: s.pontos.A, B: s.pontos.B, vencedor: v, titulares: s.titulares, linhas: s.linhas });
         e.set = null;
         e.n++;
         if (e.sets[v] === 2) { e.vencedor = v; e.fim = ev.hora; }
@@ -38,6 +111,6 @@
     return e;
   }
 
-  g.Motor = { estado, rodar, fimDeSet, outro };
+  g.Motor = { estado, rodar, fimDeSet, outro, sancao, opcoes };
   if (typeof module !== 'undefined') module.exports = g.Motor;
 })(typeof window !== 'undefined' ? window : globalThis);

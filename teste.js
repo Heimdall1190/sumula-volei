@@ -21,3 +21,36 @@ assert.strictEqual(M.estado([...set('A'), ...set('B'), ini('A'), ...p('B', 15), 
 const base = [ini('A'), ...p('B')];                           // desfazer = retirar o último evento
 assert.deepStrictEqual(M.estado(base.slice(0, -1)).set.formacao.B, B);
 console.log('Motor: todos os testes passaram');
+
+// Etapa 3
+const el = [...A, '7', '8'];
+const sub = (sai, entra, x) => ({ tipo: 'SUBSTITUICAO', equipe: 'A', sai, entra, excepcional: x });
+const san = (pessoa, categoria, equipe = 'A') => ({ tipo: 'SANCAO', equipe, pessoa, categoria });
+e = M.estado([ini('A'), sub('1', '7')]);
+assert.deepStrictEqual(M.opcoes(e, 'A', '7', el).regulares, ['1']);           // reserva só troca com o titular
+assert.deepStrictEqual(M.opcoes(e, 'A', '2', el).regulares, ['8']);
+e = M.estado([ini('A'), sub('1', '7'), sub('7', '1')]);
+assert.strictEqual(e.set.nSubs.A, 2);
+assert.deepStrictEqual(M.opcoes(e, 'A', '1', el).regulares, []);               // titular já voltou
+assert.throws(() => M.estado([ini('A'), sub('1', '7'), sub('2', '1')]));
+const seis = [ini('A'), sub('1', '7'), sub('7', '1'), sub('2', '8'), sub('8', '2'), sub('3', '9'), sub('9', '3')];
+assert.deepStrictEqual(M.opcoes(M.estado(seis), 'A', '4', [...el, '10']).regulares, []); // limite de 6
+assert.strictEqual(M.opcoes(M.estado([{ ...seis[0], limite: 8 }, ...seis.slice(1)]), 'A', '4', [...el, '10']).regulares[0], '10');
+const t = { tipo: 'TEMPO', equipe: 'A' };
+assert.throws(() => M.estado([ini('A'), t, t, t]));
+e = M.estado([ini('A'), san('EQUIPE', 'RETARDAMENTO')]);
+assert.strictEqual(e.set.pontos.B, 0);
+e = M.estado([ini('A'), san('EQUIPE', 'RETARDAMENTO'), san('EQUIPE', 'RETARDAMENTO')]);
+assert.strictEqual(e.set.pontos.B, 1); assert.strictEqual(e.set.saque, 'B');  // penalidade: ponto, saque e rodízio
+assert.strictEqual(e.set.formacao.B[0], '12');
+e = M.estado([ini('A'), san('1', 'RUDE')]);
+assert.strictEqual(M.sancao(e, 'A', '1', 'RUDE'), 'EXPULSAO');
+assert.strictEqual(M.sancao(e, 'A', '2', 'RUDE'), 'PENALIDADE');
+const exp = [ini('A'), san('1', 'OFENSIVA')];
+assert.throws(() => M.estado([...exp, ...p('A')]));                            // bloqueia o ponto
+e = M.estado([...exp, sub('1', '7')]);
+assert.strictEqual(e.set.pendentes.length, 0);
+assert(!M.opcoes(e, 'A', '7', el).regulares.length);                           // expulso não volta no set
+e = M.estado([...exp, { tipo: 'INCOMPLETA', equipe: 'A' }]);
+assert(e.fimPendente && e.set.pontos.B === 25);
+console.log('Etapa 3: todos os testes passaram');
